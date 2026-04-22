@@ -20,9 +20,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             PracticeTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
+                    CurrencyExchangeScreen(
+                         modifier = Modifier.padding(innerPadding)
                     )
                 }
             }
@@ -42,6 +41,6 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
 @Composable
 fun GreetingPreview() {
     PracticeTheme {
-        Greeting("Android")
+        CurrencyExchangeScreen()
     }
 }

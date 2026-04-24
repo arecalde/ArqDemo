@@ -4,7 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -14,7 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun ExchangeHeader(exchangeRate: Double, symbol: String) {
+fun ExchangeHeader(exchangeRate: Double, symbol: String, isStale: Boolean = false) {
     Text(
         text = "Exchange calculator",
         style = MaterialTheme.typography.headlineMedium,
@@ -23,12 +24,25 @@ fun ExchangeHeader(exchangeRate: Double, symbol: String) {
     )
 
     if (exchangeRate > 0) {
-        Text(
-            text = "1 USDc = $exchangeRate $symbol",
-            color = Color(0xFF4CAF50),
-            style = MaterialTheme.typography.bodyMedium,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(bottom = 32.dp)
-        )
+        ) {
+            Text(
+                text = "1 USDc = $exchangeRate $symbol",
+                color = if (isStale) Color.Gray else Color(0xFF4CAF50),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            if (isStale) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Default.Warning,
+                    contentDescription = "Stale data",
+                    tint = Color.Gray,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
     } else {
         Spacer(modifier = Modifier.height(32.dp))
     }

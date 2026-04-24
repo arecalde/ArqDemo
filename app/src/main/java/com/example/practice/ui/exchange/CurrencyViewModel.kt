@@ -38,6 +38,9 @@ class CurrencyViewModel @Inject constructor(
     var transientErrorMessage by mutableStateOf<String?>(null)
         private set
 
+    var isStaleData by mutableStateOf(false)
+        private set
+
     private var fetchJob: Job? = null
 
     init {
@@ -53,7 +56,7 @@ class CurrencyViewModel @Inject constructor(
                 CurrencyUiModel(
                     code = code,
                     flag = getFlag(code),
-                    rate = null // Start with null rate
+                    rate = null
                 )
             }
             uiState = ExchangeUiState.Success(initialModels)
@@ -75,15 +78,19 @@ class CurrencyViewModel @Inject constructor(
     fun fetchRates(onComplete: (() -> Unit)? = null) {
         val currentCode = selectedTicker?.code ?: return
 
-        // Cancel existing job to avoid race conditions during rapid typing
         fetchJob?.cancel()
 
         fetchJob = viewModelScope.launch {
             isRefreshing = true
-            transientErrorMessage = null
+            // We don't clear transientErrorMessage here to avoid flickering stale warnings 
+            // while we are attempting to refresh.
 
             repository.getExchangeRates(listOf(currentCode))
                 .onSuccess { rates ->
+                    isRefreshing = false
+                    isStaleData = false
+                    transientErrorMessage = null
+                    
                     rates.firstOrNull()?.let { freshRate ->
                         selectedTicker = freshRate
                         
@@ -95,16 +102,20 @@ class CurrencyViewModel @Inject constructor(
                             uiState = ExchangeUiState.Success(updatedList)
                         }
                     }
-
-                    isRefreshing = false
                     onComplete?.invoke()
                 }
                 .onFailure {
                     isRefreshing = false
+                    
                     if (uiState !is ExchangeUiState.Success) {
                         uiState = ExchangeUiState.Error("No internet connection. Please retry.")
                     } else {
-                        transientErrorMessage = "Could not fetch latest rates. Calculation might be unavailable."
+                        if (selectedTicker?.rate != null) {
+                            isStaleData = true
+                            transientErrorMessage = "Connection lost. Using older rates for calculation."
+                        } else {
+                            transientErrorMessage = "Could not fetch rates. Calculation unavailable."
+                        }
                         onComplete?.invoke()
                     }
                 }
@@ -113,37 +124,34 @@ class CurrencyViewModel @Inject constructor(
 
     fun updateSelection(currency: CurrencyUiModel) {
         selectedTicker = currency
-        // Clear amounts when changing currency to avoid showing stale calculations with null rates
         usdcAmount = ""
         targetAmount = ""
-        fetchRates {
-            // Nothing to calculate yet as amounts are empty
-        }
+        isStaleData = false
+        transientErrorMessage = null
+        fetchRates()
     }
 
     fun onUsdcChange(newValue: String) {
         usdcAmount = newValue
-        if (selectedTicker?.rate == null) {
-            fetchRates { calculateTargetFromUsdc() }
-        } else {
-            if (!isSwapped) {
-                fetchRates { calculateTargetFromUsdc() }
-            } else {
-                calculateTargetFromUsdc()
-            }
+        // 1. Calculate immediately with existing (potentially stale) rate for responsiveness
+        calculateTargetFromUsdc()
+        
+        // 2. Try to refresh the rate in the background
+        fetchRates {
+            // 3. Recalculate once we know the refresh result (success or failure/stale)
+            calculateTargetFromUsdc()
         }
     }
 
     fun onTargetChange(newValue: String) {
         targetAmount = newValue
-        if (selectedTicker?.rate == null) {
-            fetchRates { calculateUsdcFromTarget() }
-        } else {
-            if (isSwapped) {
-                fetchRates { calculateUsdcFromTarget() }
-            } else {
-                calculateUsdcFromTarget()
-            }
+        // 1. Calculate immediately
+        calculateUsdcFromTarget()
+        
+        // 2. Refresh
+        fetchRates {
+            // 3. Recalculate
+            calculateUsdcFromTarget()
         }
     }
 
@@ -154,7 +162,7 @@ class CurrencyViewModel @Inject constructor(
         val rate = ticker?.rate
         
         if (rate == null) {
-            if (usdcAmount.isNotEmpty()) {
+            if (usdcAmount.isNotEmpty() && !isRefreshing) {
                 transientErrorMessage = "Exchange rate unavailable for ${ticker?.code ?: "selection"}"
             }
             targetAmount = ""
@@ -176,7 +184,7 @@ class CurrencyViewModel @Inject constructor(
         val rate = ticker?.rate
 
         if (rate == null || rate <= BigDecimal.ZERO) {
-            if (targetAmount.isNotEmpty()) {
+            if (targetAmount.isNotEmpty() && !isRefreshing) {
                 transientErrorMessage = "Exchange rate unavailable for ${ticker?.code ?: "selection"}"
             }
             usdcAmount = ""

@@ -31,6 +31,7 @@ fun CurrencyExchangeScreen(
         targetAmount = viewModel.targetAmount,
         isSwapped = viewModel.isSwapped,
         isRefreshing = viewModel.isRefreshing,
+        isStaleData = viewModel.isStaleData,
         transientErrorMessage = viewModel.transientErrorMessage,
         showSheet = showSheet,
         onShowSheetChange = { showSheet = it },
@@ -50,6 +51,7 @@ fun CurrencyExchangeContent(
     targetAmount: String,
     isSwapped: Boolean,
     isRefreshing: Boolean,
+    isStaleData: Boolean,
     transientErrorMessage: String?,
     showSheet: Boolean,
     onShowSheetChange: (Boolean) -> Unit,
@@ -69,7 +71,8 @@ fun CurrencyExchangeContent(
         ) {
             ExchangeHeader(
                 exchangeRate = selectedTicker?.rate?.toDouble() ?: 0.0,
-                symbol = selectedTicker?.code ?: ""
+                symbol = selectedTicker?.code ?: "",
+                isStale = isStaleData
             )
 
             val usdcInput = @Composable {
@@ -163,7 +166,8 @@ fun CurrencyExchangeContentPreview() {
             targetAmount = "92.00",
             isSwapped = false,
             isRefreshing = false,
-            transientErrorMessage = null,
+            isStaleData = true,
+            transientErrorMessage = "Stale data warning",
             showSheet = false,
             onShowSheetChange = {},
             onUsdcChange = {},

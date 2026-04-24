@@ -3,32 +3,49 @@ package com.example.practice.network
 import com.example.practice.model.CurrencyUiModel
 import com.example.practice.util.getFlag
 import com.example.practice.util.safeApiCall
+import javax.inject.Inject
 
-class CurrencyRepository(private val api: DolarApi) {
+class CurrencyRepository @Inject constructor(private val api: DolarApi) {
+        private val mockCodes = listOf("MXN", "ARS", "BRL", "COP")
 
-    private val mockCodes = listOf("MXN", "ARS", "BRL", "COP")
+        // Cache: Maps "MXN,ARS" query string to Pair(Data, Timestamp)
+        private var cache: MutableMap<String, Pair<List<CurrencyUiModel>, Long>> = mutableMapOf()
+        private val cacheExpiryMs = 5000L
 
-    /**
-     * Attempts to fetch codes with a 3-second timeout.
-     * Returns mock data if the API fails or times out.
-     */
-    suspend fun getCurrencyCodes(): List<String> {
-        val result = safeApiCall(timeoutMillis = 1000L) {
-            api.getAvailableCurrencies()
+        suspend fun getExchangeRates(codes: List<String>): Result<List<CurrencyUiModel>> {
+            val query = codes.sorted().joinToString(",") // Sort to keep cache keys consistent
+            val currentTime = System.currentTimeMillis()
+
+            // Check if we have a valid cache entry
+            val cachedEntry = cache[query]
+            if (cachedEntry != null && (currentTime - cachedEntry.second) < cacheExpiryMs) {
+                println("Loading rates from cache (Freshness: ${(currentTime - cachedEntry.second)}ms)")
+                return Result.success(cachedEntry.first)
+            }
+
+            // Otherwise, fetch from network
+            return safeApiCall(timeoutMillis = 5000L) {
+                val tickers = api.getTickers(query)
+                val uiModels = tickers.map { ticker ->
+                    ticker.toUiModel(flag = getFlag(ticker.currencyCode))
+                }
+
+                // Update cache
+                cache[query] = Pair(uiModels, currentTime)
+                uiModels
+            }
         }
 
-        return result.getOrDefault(mockCodes)
-    }
+        /**
+         * Attempts to fetch codes with a 3-second timeout.
+         * Returns mock data if the API fails or times out.
+         */
+        suspend fun getCurrencyCodes(): List<String> {
+            val result = safeApiCall(timeoutMillis = 1000L) {
+                api.getAvailableCurrencies()
+            }
 
-    /**
-     * Fetches rates with a 5-second timeout.
-     */
-    suspend fun getExchangeRates(codes: List<String>): Result<List<CurrencyUiModel>> {
-        val query = codes.joinToString(",")
-
-        return safeApiCall {
-            val tickers = api.getTickers(query)
-            tickers.map { it.toUiModel(getFlag(it.currencyCode)) }
+            return result.getOrDefault(mockCodes)
         }
-    }
+
 }

@@ -13,17 +13,13 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 import javax.inject.Inject
-
 @HiltViewModel
 class CurrencyViewModel @Inject constructor(
     private val repository: CurrencyRepository
 ) : ViewModel() {
 
-    // UI States
     var usdcAmount by mutableStateOf("")
     var targetAmount by mutableStateOf("")
-
-    // Default to nothing (null)
     var selectedTicker by mutableStateOf<CurrencyUiModel?>(null)
         private set
 
@@ -31,16 +27,27 @@ class CurrencyViewModel @Inject constructor(
         private set
 
     init {
-        fetchInitialRates()
+        fetchRates()
     }
 
-    private fun fetchInitialRates() {
+    /**
+     * Centralized function to fetch or refresh rates.
+     * The Repository handles the 5-second logic internally.
+     */
+    private fun fetchRates(onComplete: (() -> Unit)? = null) {
         viewModelScope.launch {
             val codes = repository.getCurrencyCodes()
             repository.getExchangeRates(codes)
                 .onSuccess { rates ->
                     uiState = ExchangeUiState.Success(rates)
-                    // We purposefully do NOT set a default here
+
+                    // Update our current selection with the latest rate from the API
+                    selectedTicker?.let { current ->
+                        rates.find { it.code == current.code }?.let { freshRate ->
+                            selectedTicker = freshRate
+                        }
+                    }
+                    onComplete?.invoke()
                 }
                 .onFailure {
                     uiState = ExchangeUiState.Error("Connectivity issue")
@@ -50,32 +57,41 @@ class CurrencyViewModel @Inject constructor(
 
     fun updateSelection(currency: CurrencyUiModel) {
         selectedTicker = currency
-        // Trigger a recalculation based on the current USDc input
-        onUsdcChange(usdcAmount)
+        // When changing currency, ensure we have the freshest rate
+        fetchRates {
+            onUsdcChange(usdcAmount)
+        }
     }
 
     fun onUsdcChange(newValue: String) {
         usdcAmount = newValue
-        val ticker = selectedTicker
-        if (ticker != null && newValue.isNotEmpty()) {
-            targetAmount = newValue.toBigDecimalOrNull()
-                ?.multiply(ticker.rate)
-                ?.setScale(2, RoundingMode.HALF_UP)
-                ?.toPlainString() ?: ""
-        } else {
-            targetAmount = ""
+
+        // Refresh rates on every typing interaction (Repository will throttle to 5s)
+        fetchRates {
+            val ticker = selectedTicker
+            targetAmount = if (ticker != null && usdcAmount.isNotEmpty()) {
+                usdcAmount.toBigDecimalOrNull()
+                    ?.multiply(ticker.rate)
+                    ?.setScale(2, RoundingMode.HALF_UP)
+                    ?.toPlainString() ?: ""
+            } else {
+                ""
+            }
         }
     }
 
     fun onTargetChange(newValue: String) {
         targetAmount = newValue
-        val ticker = selectedTicker
-        if (ticker != null && newValue.isNotEmpty() && ticker.rate > BigDecimal.ZERO) {
-            usdcAmount = newValue.toBigDecimalOrNull()
-                ?.divide(ticker.rate, 2, RoundingMode.HALF_UP)
-                ?.toPlainString() ?: ""
-        } else {
-            usdcAmount = ""
+
+        fetchRates {
+            val ticker = selectedTicker
+            if (ticker != null && targetAmount.isNotEmpty() && ticker.rate > BigDecimal.ZERO) {
+                usdcAmount = targetAmount.toBigDecimalOrNull()
+                    ?.divide(ticker.rate, 2, RoundingMode.HALF_UP)
+                    ?.toPlainString() ?: ""
+            } else {
+                usdcAmount = ""
+            }
         }
     }
 }

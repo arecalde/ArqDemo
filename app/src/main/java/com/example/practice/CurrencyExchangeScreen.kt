@@ -14,10 +14,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CurrencyExchangeScreen(modifier: Modifier = Modifier) {
+    val viewModel: CurrencyViewModel = hiltViewModel()
+
     // State for amounts
     var usdcAmount by remember { mutableStateOf("") }
     var targetAmount by remember { mutableStateOf("") }

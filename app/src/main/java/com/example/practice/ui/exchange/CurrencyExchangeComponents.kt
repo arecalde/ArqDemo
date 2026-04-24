@@ -1,9 +1,10 @@
-package com.example.practice
+package com.example.practice.ui.exchange
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -34,7 +35,7 @@ fun ExchangeHeader(exchangeRate: Double, symbol: String) {
 }
 
 @Composable
-fun ExchangeDirection() {
+fun ExchangeDirection(onClick: () -> Unit = {}) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -44,11 +45,13 @@ fun ExchangeDirection() {
         Surface(
             shape = CircleShape,
             color = Color(0xFFE8F5E9), // Light green background
-            modifier = Modifier.size(32.dp)
+            modifier = Modifier
+                .size(32.dp)
+                .clickable { onClick() }
         ) {
             Icon(
-                imageVector = Icons.Default.ArrowDropDown,
-                contentDescription = "To",
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = "Swap currencies",
                 tint = Color(0xFF4CAF50), // Success green
                 modifier = Modifier
                     .padding(8.dp)

@@ -1,12 +1,12 @@
-package com.example.practice
+package com.example.practice.ui.exchange
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.practice.model.CurrencyUiModel
-import com.example.practice.network.CurrencyRepository
+import com.example.practice.data.model.CurrencyUiModel
+import com.example.practice.data.repository.CurrencyRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import java.math.BigDecimal

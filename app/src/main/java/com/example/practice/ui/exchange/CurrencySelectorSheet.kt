@@ -1,4 +1,4 @@
-package com.example.practice
+package com.example.practice.ui.exchange
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.practice.model.CurrencyUiModel
+import com.example.practice.data.model.CurrencyUiModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -1,6 +1,7 @@
-package com.example.practice.network
+package com.example.practice.data.repository
 
-import com.example.practice.model.CurrencyUiModel
+import com.example.practice.data.model.CurrencyUiModel
+import com.example.practice.data.network.DolarApi
 import com.example.practice.util.getFlag
 import com.example.practice.util.safeApiCall
 import javax.inject.Inject

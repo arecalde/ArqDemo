@@ -1,6 +1,6 @@
-package com.example.practice.network
+package com.example.practice.data.network
 
-import com.example.practice.model.Ticker
+import com.example.practice.data.model.Ticker
 import retrofit2.http.GET
 import retrofit2.http.Query
 

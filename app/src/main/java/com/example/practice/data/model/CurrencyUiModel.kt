@@ -1,4 +1,4 @@
-package com.example.practice.model
+package com.example.practice.data.model
 
 import java.math.BigDecimal
 

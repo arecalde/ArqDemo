@@ -1,4 +1,4 @@
-package com.example.practice
+package com.example.practice.ui.common
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

@@ -1,4 +1,4 @@
-package com.example.practice.model
+package com.example.practice.data.model
 
 import com.google.gson.annotations.SerializedName
 import java.math.BigDecimal

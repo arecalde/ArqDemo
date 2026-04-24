@@ -1,4 +1,4 @@
-package com.example.practice
+package com.example.practice.ui.exchange
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -9,7 +9,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.example.practice.model.CurrencyUiModel
+import com.example.practice.ui.common.CurrencyInput
+import com.example.practice.ui.common.FullScreenError
+import com.example.practice.ui.common.FullScreenLoading
+import com.example.practice.ui.common.StatusHint
+import com.example.practice.data.model.CurrencyUiModel
 import java.math.BigDecimal
 
 @Composable
@@ -25,6 +29,7 @@ fun CurrencyExchangeScreen(
         selectedTicker = viewModel.selectedTicker,
         usdcAmount = viewModel.usdcAmount,
         targetAmount = viewModel.targetAmount,
+        isSwapped = viewModel.isSwapped,
         isRefreshing = viewModel.isRefreshing,
         transientErrorMessage = viewModel.transientErrorMessage,
         showSheet = showSheet,
@@ -32,6 +37,7 @@ fun CurrencyExchangeScreen(
         onUsdcChange = viewModel::onUsdcChange,
         onTargetChange = viewModel::onTargetChange,
         onCurrencySelected = viewModel::updateSelection,
+        onSwap = viewModel::swapCurrencies,
         onRetry = viewModel::fetchRates
     )
 }
@@ -42,6 +48,7 @@ fun CurrencyExchangeContent(
     selectedTicker: CurrencyUiModel?,
     usdcAmount: String,
     targetAmount: String,
+    isSwapped: Boolean,
     isRefreshing: Boolean,
     transientErrorMessage: String?,
     showSheet: Boolean,
@@ -49,6 +56,7 @@ fun CurrencyExchangeContent(
     onUsdcChange: (String) -> Unit,
     onTargetChange: (String) -> Unit,
     onCurrencySelected: (CurrencyUiModel) -> Unit,
+    onSwap: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -64,24 +72,36 @@ fun CurrencyExchangeContent(
                 symbol = selectedTicker?.code ?: ""
             )
 
-            CurrencyInput(
-                value = usdcAmount,
-                onValueChange = onUsdcChange,
-                label = "USDc",
-                flag = "🇺🇸"
-            )
+            val usdcInput = @Composable {
+                CurrencyInput(
+                    value = usdcAmount,
+                    onValueChange = onUsdcChange,
+                    label = "USDc",
+                    flag = "🇺🇸"
+                )
+            }
 
-            ExchangeDirection()
+            val targetInput = @Composable {
+                CurrencyInput(
+                    value = targetAmount,
+                    onValueChange = onTargetChange,
+                    label = selectedTicker?.code ?: "Select",
+                    flag = selectedTicker?.flag ?: "❓",
+                    showDropDown = true,
+                    isCurrencySelected = selectedTicker != null,
+                    onClick = { onShowSheetChange(true) }
+                )
+            }
 
-            CurrencyInput(
-                value = targetAmount,
-                onValueChange = onTargetChange,
-                label = selectedTicker?.code ?: "Select",
-                flag = selectedTicker?.flag ?: "❓",
-                showDropDown = true,
-                isCurrencySelected = selectedTicker != null,
-                onClick = { onShowSheetChange(true) }
-            )
+            if (isSwapped) {
+                targetInput()
+                ExchangeDirection(onClick = onSwap)
+                usdcInput()
+            } else {
+                usdcInput()
+                ExchangeDirection(onClick = onSwap)
+                targetInput()
+            }
 
             if (selectedTicker == null && uiState is ExchangeUiState.Success) {
                 StatusHint("Please select a currency to start exchanging")
@@ -105,7 +125,10 @@ fun CurrencyExchangeContent(
 
         when (uiState) {
             is ExchangeUiState.Loading -> FullScreenLoading()
-            is ExchangeUiState.Error -> FullScreenError(message = uiState.message, onRetry = onRetry)
+            is ExchangeUiState.Error -> FullScreenError(
+                message = uiState.message,
+                onRetry = onRetry
+            )
             is ExchangeUiState.Success -> { /* Content shown in Column */ }
         }
     }
@@ -138,6 +161,7 @@ fun CurrencyExchangeContentPreview() {
             selectedTicker = mockRates[0],
             usdcAmount = "100",
             targetAmount = "92.00",
+            isSwapped = false,
             isRefreshing = false,
             transientErrorMessage = null,
             showSheet = false,
@@ -145,6 +169,7 @@ fun CurrencyExchangeContentPreview() {
             onUsdcChange = {},
             onTargetChange = {},
             onCurrencySelected = {},
+            onSwap = {},
             onRetry = {}
         )
     }

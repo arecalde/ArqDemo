@@ -1,6 +1,7 @@
 package com.example.practice
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,8 +12,11 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -26,40 +30,57 @@ fun CurrencyInput(
     label: String,
     flag: String,
     showDropDown: Boolean = false,
+    isCurrencySelected: Boolean = true,
     onClick: (() -> Unit)? = null
 ) {
-    // We wrap the TextField in a Box to intercept clicks if it's a dropdown
     Box(modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             label = { Text(label) },
-            placeholder = { Text("0.00") },
+            placeholder = { Text("0.00") }, // Placeholder will now stay visible
             modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             leadingIcon = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.then(
-                        if (onClick != null) Modifier.clickable { onClick() } else Modifier
-                    )
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(bounded = false, radius = 24.dp),
+                            onClick = { onClick?.invoke() }
+                        )
+                        .padding(4.dp)
                 ) {
-                    Text(flag, fontSize = 20.sp, modifier = Modifier.padding(start = 8.dp))
+                    Text(flag, fontSize = 20.sp)
                     if (showDropDown) {
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = "Select Currency"
+                        )
                     }
                 }
             },
             shape = MaterialTheme.shapes.medium,
-            readOnly = onClick != null && value.isEmpty()
+            singleLine = true
         )
 
-        // Transparent overlay to ensure the whole field is clickable for selection
-        if (onClick != null && value.isEmpty()) {
+        // The "Invisible Shield"
+        // If no currency is selected, we cover the input area so they can't focus it,
+        // but we leave the field looking perfectly normal.
+        if (!isCurrencySelected) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .clickable { onClick() }
+                    .padding(start = 80.dp) // Leave the leading icon (flag) reachable
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null // No ripple, so it doesn't look like a button
+                    ) {
+                        // Optional: Trigger the dropdown if they tap the empty field too
+                        onClick?.invoke()
+                    }
             )
         }
     }

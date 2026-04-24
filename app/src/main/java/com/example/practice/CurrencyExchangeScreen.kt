@@ -47,7 +47,9 @@ fun CurrencyExchangeScreen(modifier: Modifier = Modifier) {
             label = selected?.code ?: "Select",
             flag = selected?.flag ?: "❓",
             showDropDown = true,
-            onClick = { showSheet = true } // Opens the dropdown
+            // Keep it normal visually, but disable typing until selected
+            isCurrencySelected = selected != null,
+            onClick = { showSheet = true }
         )
 
         if (selected == null) {

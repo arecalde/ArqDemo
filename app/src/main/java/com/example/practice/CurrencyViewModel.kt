@@ -10,6 +10,8 @@ import com.example.practice.model.CurrencyUiModel
 import com.example.practice.network.CurrencyRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.RoundingMode
 import javax.inject.Inject
 
 @HiltViewModel
@@ -17,44 +19,64 @@ class CurrencyViewModel @Inject constructor(
     private val repository: CurrencyRepository
 ) : ViewModel() {
 
-    // UI State
-    var uiState by mutableStateOf<ExchangeUiState>(ExchangeUiState.Loading)
-        private set
+    // UI States
+    var usdcAmount by mutableStateOf("")
+    var targetAmount by mutableStateOf("")
 
-    // Selected Ticker State
+    // Default to nothing (null)
     var selectedTicker by mutableStateOf<CurrencyUiModel?>(null)
         private set
 
+    var uiState by mutableStateOf<ExchangeUiState>(ExchangeUiState.Loading)
+        private set
+
     init {
-        Log.i("AlexLog", "init")
-        initialLoad()
+        fetchInitialRates()
     }
 
-    private fun initialLoad() {
+    private fun fetchInitialRates() {
         viewModelScope.launch {
-            uiState = ExchangeUiState.Loading
-
-            // 1. Get available codes (uses internal fallback if API fails)
             val codes = repository.getCurrencyCodes()
-
-            // 2. Fetch rates for those codes
             repository.getExchangeRates(codes)
                 .onSuccess { rates ->
                     uiState = ExchangeUiState.Success(rates)
-                    // Set default selection to MXN if available
-                    selectedTicker = rates.find { it.code == "MXN" } ?: rates.firstOrNull()
-                    Log.i("AlexLog", "$uiState")
+                    // We purposefully do NOT set a default here
                 }
-                .onFailure { error ->
-                    Log.i("AlexLog", "onFailure")
-
-                    uiState = ExchangeUiState.Error("Failed to fetch rates")
+                .onFailure {
+                    uiState = ExchangeUiState.Error("Connectivity issue")
                 }
         }
     }
 
     fun updateSelection(currency: CurrencyUiModel) {
         selectedTicker = currency
+        // Trigger a recalculation based on the current USDc input
+        onUsdcChange(usdcAmount)
+    }
+
+    fun onUsdcChange(newValue: String) {
+        usdcAmount = newValue
+        val ticker = selectedTicker
+        if (ticker != null && newValue.isNotEmpty()) {
+            targetAmount = newValue.toBigDecimalOrNull()
+                ?.multiply(ticker.rate)
+                ?.setScale(2, RoundingMode.HALF_UP)
+                ?.toPlainString() ?: ""
+        } else {
+            targetAmount = ""
+        }
+    }
+
+    fun onTargetChange(newValue: String) {
+        targetAmount = newValue
+        val ticker = selectedTicker
+        if (ticker != null && newValue.isNotEmpty() && ticker.rate > BigDecimal.ZERO) {
+            usdcAmount = newValue.toBigDecimalOrNull()
+                ?.divide(ticker.rate, 2, RoundingMode.HALF_UP)
+                ?.toPlainString() ?: ""
+        } else {
+            usdcAmount = ""
+        }
     }
 }
 

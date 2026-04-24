@@ -19,19 +19,18 @@ class CurrencyViewModel @Inject constructor(
     private val repository: CurrencyRepository
 ) : ViewModel() {
 
-    // Amount States
     var usdcAmount by mutableStateOf("")
     var targetAmount by mutableStateOf("")
 
-    // Selection State
     var selectedTicker by mutableStateOf<CurrencyUiModel?>(null)
         private set
 
-    // Main UI State (Loading, Success, Hard Error)
     var uiState by mutableStateOf<ExchangeUiState>(ExchangeUiState.Loading)
         private set
 
-    // Status States (Latency & Transient Errors)
+    var isSwapped by mutableStateOf(false)
+        private set
+
     var isRefreshing by mutableStateOf(false)
         private set
 
@@ -42,6 +41,15 @@ class CurrencyViewModel @Inject constructor(
 
     init {
         fetchRates()
+    }
+
+    fun swapCurrencies() {
+        isSwapped = !isSwapped
+        if (isSwapped) {
+            calculateUsdcFromTarget()
+        } else {
+            calculateTargetFromUsdc()
+        }
     }
 
     /**

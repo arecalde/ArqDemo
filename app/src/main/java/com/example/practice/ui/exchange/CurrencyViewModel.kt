@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.practice.data.model.CurrencyUiModel
 import com.example.practice.data.repository.CurrencyRepository
+import com.example.practice.util.getFlag
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -40,7 +41,23 @@ class CurrencyViewModel @Inject constructor(
     private var fetchJob: Job? = null
 
     init {
-        fetchRates()
+        initialLoad()
+    }
+
+    private fun initialLoad() {
+        viewModelScope.launch {
+            uiState = ExchangeUiState.Loading
+            val codes = repository.getCurrencyCodes()
+            
+            val initialModels = codes.map { code ->
+                CurrencyUiModel(
+                    code = code,
+                    flag = getFlag(code),
+                    rate = null // Start with null rate
+                )
+            }
+            uiState = ExchangeUiState.Success(initialModels)
+        }
     }
 
     fun swapCurrencies() {
@@ -53,9 +70,11 @@ class CurrencyViewModel @Inject constructor(
     }
 
     /**
-     * Fetches exchange rates with specialized handling for latency and errors.
+     * Fetches exchange rates for ONLY the currently selected currency.
      */
     fun fetchRates(onComplete: (() -> Unit)? = null) {
+        val currentCode = selectedTicker?.code ?: return
+
         // Cancel existing job to avoid race conditions during rapid typing
         fetchJob?.cancel()
 
@@ -63,15 +82,17 @@ class CurrencyViewModel @Inject constructor(
             isRefreshing = true
             transientErrorMessage = null
 
-            val codes = repository.getCurrencyCodes()
-            repository.getExchangeRates(codes)
+            repository.getExchangeRates(listOf(currentCode))
                 .onSuccess { rates ->
-                    uiState = ExchangeUiState.Success(rates)
-
-                    // Sync the fresh rate to the current selection
-                    selectedTicker?.let { current ->
-                        rates.find { it.code == current.code }?.let { freshRate ->
-                            selectedTicker = freshRate
+                    rates.firstOrNull()?.let { freshRate ->
+                        selectedTicker = freshRate
+                        
+                        val currentState = uiState
+                        if (currentState is ExchangeUiState.Success) {
+                            val updatedList = currentState.rates.map {
+                                if (it.code == freshRate.code) freshRate else it
+                            }
+                            uiState = ExchangeUiState.Success(updatedList)
                         }
                     }
 
@@ -80,14 +101,11 @@ class CurrencyViewModel @Inject constructor(
                 }
                 .onFailure {
                     isRefreshing = false
-
-                    // If we have NO data, show a hard error screen
                     if (uiState !is ExchangeUiState.Success) {
                         uiState = ExchangeUiState.Error("No internet connection. Please retry.")
                     } else {
-                        // If we have data but refresh failed, show a transient warning
-                        transientErrorMessage = "Connection lost. Using older rates."
-                        onComplete?.invoke() // Proceed with old rates so UI doesn't hang
+                        transientErrorMessage = "Could not fetch latest rates. Calculation might be unavailable."
+                        onComplete?.invoke()
                     }
                 }
         }
@@ -95,22 +113,37 @@ class CurrencyViewModel @Inject constructor(
 
     fun updateSelection(currency: CurrencyUiModel) {
         selectedTicker = currency
+        // Clear amounts when changing currency to avoid showing stale calculations with null rates
+        usdcAmount = ""
+        targetAmount = ""
         fetchRates {
-            calculateTargetFromUsdc()
+            // Nothing to calculate yet as amounts are empty
         }
     }
 
     fun onUsdcChange(newValue: String) {
         usdcAmount = newValue
-        fetchRates {
-            calculateTargetFromUsdc()
+        if (selectedTicker?.rate == null) {
+            fetchRates { calculateTargetFromUsdc() }
+        } else {
+            if (!isSwapped) {
+                fetchRates { calculateTargetFromUsdc() }
+            } else {
+                calculateTargetFromUsdc()
+            }
         }
     }
 
     fun onTargetChange(newValue: String) {
         targetAmount = newValue
-        fetchRates {
-            calculateUsdcFromTarget()
+        if (selectedTicker?.rate == null) {
+            fetchRates { calculateUsdcFromTarget() }
+        } else {
+            if (isSwapped) {
+                fetchRates { calculateUsdcFromTarget() }
+            } else {
+                calculateUsdcFromTarget()
+            }
         }
     }
 
@@ -118,9 +151,19 @@ class CurrencyViewModel @Inject constructor(
 
     private fun calculateTargetFromUsdc() {
         val ticker = selectedTicker
-        targetAmount = if (ticker != null && usdcAmount.isNotEmpty()) {
+        val rate = ticker?.rate
+        
+        if (rate == null) {
+            if (usdcAmount.isNotEmpty()) {
+                transientErrorMessage = "Exchange rate unavailable for ${ticker?.code ?: "selection"}"
+            }
+            targetAmount = ""
+            return
+        }
+
+        targetAmount = if (usdcAmount.isNotEmpty()) {
             usdcAmount.toBigDecimalOrNull()
-                ?.multiply(ticker.rate)
+                ?.multiply(rate)
                 ?.setScale(2, RoundingMode.HALF_UP)
                 ?.toPlainString() ?: ""
         } else {
@@ -130,9 +173,19 @@ class CurrencyViewModel @Inject constructor(
 
     private fun calculateUsdcFromTarget() {
         val ticker = selectedTicker
-        usdcAmount = if (ticker != null && targetAmount.isNotEmpty() && ticker.rate > BigDecimal.ZERO) {
+        val rate = ticker?.rate
+
+        if (rate == null || rate <= BigDecimal.ZERO) {
+            if (targetAmount.isNotEmpty()) {
+                transientErrorMessage = "Exchange rate unavailable for ${ticker?.code ?: "selection"}"
+            }
+            usdcAmount = ""
+            return
+        }
+
+        usdcAmount = if (targetAmount.isNotEmpty()) {
             targetAmount.toBigDecimalOrNull()
-                ?.divide(ticker.rate, 2, RoundingMode.HALF_UP)
+                ?.divide(rate, 2, RoundingMode.HALF_UP)
                 ?.toPlainString() ?: ""
         } else {
             ""

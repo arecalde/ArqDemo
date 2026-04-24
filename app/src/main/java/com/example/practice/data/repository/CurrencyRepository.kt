@@ -9,7 +9,6 @@ import javax.inject.Inject
 class CurrencyRepository @Inject constructor(private val api: DolarApi) {
         private val mockCodes = listOf("MXN", "ARS", "BRL", "COP")
 
-        // Cache: Maps "MXN,ARS" query string to Pair(Data, Timestamp)
         private var cache: MutableMap<String, Pair<List<CurrencyUiModel>, Long>> = mutableMapOf()
         private val cacheExpiryMs = 5000L
 
@@ -38,7 +37,7 @@ class CurrencyRepository @Inject constructor(private val api: DolarApi) {
         }
 
         /**
-         * Attempts to fetch codes with a 3-second timeout.
+         * Attempts to fetch codes with a 1-second timeout.
          * Returns mock data if the API fails or times out.
          */
         suspend fun getCurrencyCodes(): List<String> {

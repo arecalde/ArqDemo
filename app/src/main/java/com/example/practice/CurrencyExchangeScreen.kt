@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-
 @Composable
 fun CurrencyExchangeScreen(modifier: Modifier = Modifier) {
     val viewModel: CurrencyViewModel = hiltViewModel()
@@ -21,48 +20,79 @@ fun CurrencyExchangeScreen(modifier: Modifier = Modifier) {
 
     var showSheet by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.Start
-    ) {
-        // Use the rate from the selected ticker if available
-        ExchangeHeader(exchangeRate = selected?.rate?.toDouble() ?: 0.0, symbol = selected?.code ?: "")
-
-        // USDc Input Field (Top)
-        CurrencyInput(
-            value = viewModel.usdcAmount,
-            onValueChange = { viewModel.onUsdcChange(it) },
-            label = "USDc",
-            flag = "🇺🇸"
-        )
-
-        ExchangeDirection()
-
-        // Target Currency Input Field (Bottom)
-        CurrencyInput(
-            value = viewModel.targetAmount,
-            onValueChange = { viewModel.onTargetChange(it) },
-            label = selected?.code ?: "Select",
-            flag = selected?.flag ?: "❓",
-            showDropDown = true,
-            // Keep it normal visually, but disable typing until selected
-            isCurrencySelected = selected != null,
-            onClick = { showSheet = true }
-        )
-
-        if (selected == null) {
-            Text(
-                text = "Please select a currency to start exchanging",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 8.dp),
-                color = MaterialTheme.colorScheme.secondary
+    // Use a Box to layer the loading indicator over the content
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            // Header
+            ExchangeHeader(
+                exchangeRate = selected?.rate?.toDouble() ?: 0.0,
+                symbol = selected?.code ?: ""
             )
+
+            // USDc Input
+            CurrencyInput(
+                value = viewModel.usdcAmount,
+                onValueChange = { viewModel.onUsdcChange(it) },
+                label = "USDc",
+                flag = "🇺🇸"
+            )
+
+            ExchangeDirection()
+
+            // Target Currency Input
+            CurrencyInput(
+                value = viewModel.targetAmount,
+                onValueChange = { viewModel.onTargetChange(it) },
+                label = selected?.code ?: "Select",
+                flag = selected?.flag ?: "❓",
+                showDropDown = true,
+                isCurrencySelected = selected != null,
+                onClick = { showSheet = true }
+            )
+
+            // Status Messages
+            if (selected == null && uiState is ExchangeUiState.Success) {
+                StatusHint("Please select a currency to start exchanging")
+            }
+
+            // Transient Error (Offline but has cache)
+            viewModel.transientErrorMessage?.let { msg ->
+                StatusHint(msg, isError = true)
+            }
+        }
+
+        // 1. High Latency Indicator (Linear Progress at the very top)
+        if (viewModel.isRefreshing) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .height(3.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = Color.Transparent
+            )
+        }
+
+        // 2. Full Screen Error / Initial Loading Handling
+        when (uiState) {
+            is ExchangeUiState.Loading -> {
+                FullScreenLoading()
+            }
+            is ExchangeUiState.Error -> {
+                FullScreenError(message = uiState.message) {
+                    viewModel.fetchRates()
+                }
+            }
+            is ExchangeUiState.Success -> { /* Content shown above */ }
         }
     }
 
-    // Modal Bottom Sheet Integration
+    // Selector Sheet
     if (showSheet && uiState is ExchangeUiState.Success) {
         CurrencySelectorSheet(
             currencies = uiState.rates,

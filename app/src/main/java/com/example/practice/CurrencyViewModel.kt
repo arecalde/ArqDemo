@@ -1,6 +1,5 @@
 package com.example.practice
 
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,85 +12,122 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 import javax.inject.Inject
+import kotlinx.coroutines.Job
+
 @HiltViewModel
 class CurrencyViewModel @Inject constructor(
     private val repository: CurrencyRepository
 ) : ViewModel() {
 
+    // Amount States
     var usdcAmount by mutableStateOf("")
     var targetAmount by mutableStateOf("")
+
+    // Selection State
     var selectedTicker by mutableStateOf<CurrencyUiModel?>(null)
         private set
 
+    // Main UI State (Loading, Success, Hard Error)
     var uiState by mutableStateOf<ExchangeUiState>(ExchangeUiState.Loading)
         private set
+
+    // Status States (Latency & Transient Errors)
+    var isRefreshing by mutableStateOf(false)
+        private set
+
+    var transientErrorMessage by mutableStateOf<String?>(null)
+        private set
+
+    private var fetchJob: Job? = null
 
     init {
         fetchRates()
     }
 
     /**
-     * Centralized function to fetch or refresh rates.
-     * The Repository handles the 5-second logic internally.
+     * Fetches exchange rates with specialized handling for latency and errors.
      */
-    private fun fetchRates(onComplete: (() -> Unit)? = null) {
-        viewModelScope.launch {
+    fun fetchRates(onComplete: (() -> Unit)? = null) {
+        // Cancel existing job to avoid race conditions during rapid typing
+        fetchJob?.cancel()
+
+        fetchJob = viewModelScope.launch {
+            isRefreshing = true
+            transientErrorMessage = null
+
             val codes = repository.getCurrencyCodes()
             repository.getExchangeRates(codes)
                 .onSuccess { rates ->
                     uiState = ExchangeUiState.Success(rates)
 
-                    // Update our current selection with the latest rate from the API
+                    // Sync the fresh rate to the current selection
                     selectedTicker?.let { current ->
                         rates.find { it.code == current.code }?.let { freshRate ->
                             selectedTicker = freshRate
                         }
                     }
+
+                    isRefreshing = false
                     onComplete?.invoke()
                 }
                 .onFailure {
-                    uiState = ExchangeUiState.Error("Connectivity issue")
+                    isRefreshing = false
+
+                    // If we have NO data, show a hard error screen
+                    if (uiState !is ExchangeUiState.Success) {
+                        uiState = ExchangeUiState.Error("No internet connection. Please retry.")
+                    } else {
+                        // If we have data but refresh failed, show a transient warning
+                        transientErrorMessage = "Connection lost. Using older rates."
+                        onComplete?.invoke() // Proceed with old rates so UI doesn't hang
+                    }
                 }
         }
     }
 
     fun updateSelection(currency: CurrencyUiModel) {
         selectedTicker = currency
-        // When changing currency, ensure we have the freshest rate
         fetchRates {
-            onUsdcChange(usdcAmount)
+            calculateTargetFromUsdc()
         }
     }
 
     fun onUsdcChange(newValue: String) {
         usdcAmount = newValue
-
-        // Refresh rates on every typing interaction (Repository will throttle to 5s)
         fetchRates {
-            val ticker = selectedTicker
-            targetAmount = if (ticker != null && usdcAmount.isNotEmpty()) {
-                usdcAmount.toBigDecimalOrNull()
-                    ?.multiply(ticker.rate)
-                    ?.setScale(2, RoundingMode.HALF_UP)
-                    ?.toPlainString() ?: ""
-            } else {
-                ""
-            }
+            calculateTargetFromUsdc()
         }
     }
 
     fun onTargetChange(newValue: String) {
         targetAmount = newValue
-
         fetchRates {
-            val ticker = selectedTicker
-            if (ticker != null && targetAmount.isNotEmpty() && ticker.rate > BigDecimal.ZERO) {
-                usdcAmount = targetAmount.toBigDecimalOrNull()
-                    ?.divide(ticker.rate, 2, RoundingMode.HALF_UP)
-                    ?.toPlainString() ?: ""
-            } else {
-                usdcAmount = ""
-            }
+            calculateUsdcFromTarget()
+        }
+    }
+
+    // --- Private Calculation Helpers ---
+
+    private fun calculateTargetFromUsdc() {
+        val ticker = selectedTicker
+        targetAmount = if (ticker != null && usdcAmount.isNotEmpty()) {
+            usdcAmount.toBigDecimalOrNull()
+                ?.multiply(ticker.rate)
+                ?.setScale(2, RoundingMode.HALF_UP)
+                ?.toPlainString() ?: ""
+        } else {
+            ""
+        }
+    }
+
+    private fun calculateUsdcFromTarget() {
+        val ticker = selectedTicker
+        usdcAmount = if (ticker != null && targetAmount.isNotEmpty() && ticker.rate > BigDecimal.ZERO) {
+            targetAmount.toBigDecimalOrNull()
+                ?.divide(ticker.rate, 2, RoundingMode.HALF_UP)
+                ?.toPlainString() ?: ""
+        } else {
+            ""
         }
     }
 }
